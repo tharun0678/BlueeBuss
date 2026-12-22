@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bus Seat Booking</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f0f2f5;
+            color: #333;
+        }
+        h1 { text-align: center; color: #1a237e; margin-bottom: 4px; }
+        .subtitle { text-align: center; color: #666; margin-bottom: 24px; }
+        .card {
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+        .card h2 {
+            margin-top: 0;
+            color: #1a237e;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+        .flash { padding: 12px 18px; margin: 10px 0; border-radius: 8px; font-weight: 500; }
+        .flash.success { background: #d4edda; color: #155724; border-left: 4px solid #28a745; }
+        .flash.error   { background: #f8d7da; color: #721c24; border-left: 4px solid #dc3545; }
+
+        /* Seat map */
+        .seat-map-container { overflow-x: auto; }
+        .seat-grid { display: inline-block; }
+        .grid-header {
+            display: flex;
+            padding-left: 36px;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #666;
+            font-size: 12px;
+        }
+        .grid-header span { width: 52px; text-align: center; margin-right: 6px; }
+        .seat-row { display: flex; align-items: center; margin-bottom: 6px; }
+        .row-num { width: 28px; font-weight: bold; color: #666; font-size: 13px; }
+        .seat {
+            width: 52px;
+            height: 42px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            margin-right: 6px;
+            transition: all 0.15s;
+        }
+        .seat.available { background: #4CAF50; color: white; cursor: pointer; }
+        .seat.available:hover { background: #388E3C; transform: scale(1.05); }
+        .seat.booked { background: #f44336; color: white; cursor: not-allowed; }
+        .aisle-gap { width: 30px; }
+        .legend {
+            display: flex; flex-wrap: wrap; gap: 20px;
+            margin-top: 16px; padding-top: 16px;
+            border-top: 1px solid #e0e0e0; font-size: 13px;
+        }
+        .legend-item { display: flex; align-items: center; gap: 8px; }
+        .legend-box { width: 20px; height: 20px; border-radius: 4px; }
+
+        /* Form */
+        .form-row { display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 15px; }
+        .form-group { flex: 1; min-width: 200px; }
+        .form-group label {
+            display: block; font-size: 13px; color: #666;
+            margin-bottom: 5px; font-weight: 500;
+        }
+        input[type="text"] {
+            width: 100%; padding: 10px 12px;
+            border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
+        }
+        input[type="text"]:focus {
+            outline: none; border-color: #2196F3;
+            box-shadow: 0 0 0 3px rgba(33,150,243,0.15);
+        }
+        input[readonly] { background: #f5f5f5; }
+        button {
+            padding: 12px 24px; background: #2196F3; color: white;
+            border: none; border-radius: 8px; cursor: pointer;
+            font-size: 14px; font-weight: 600; transition: background 0.2s;
+        }
+        button:hover { background: #1976D2; }
+        button.cancel-btn { background: #dc3545; padding: 6px 14px; font-size: 12px; }
+        button.cancel-btn:hover { background: #c82333; }
+
+        /* Table */
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        thead { background: #1a237e; color: white; }
+        th, td { padding: 12px; text-align: left; }
+        tbody tr { border-bottom: 1px solid #e0e0e0; }
+        tbody tr:hover { background: #f9f9f9; }
+        .empty-state { text-align: center; padding: 40px; color: #999; }
+        .stats {
+            display: flex; gap: 24px; margin-top: 16px; padding-top: 16px;
+            border-top: 1px solid #e0e0e0; font-size: 13px; color: #666;
+        }
+        .stats strong { color: #1a237e; }
+    </style>
+</head>
+<body>
+    <h1>🚌 Bus Seat Booking System</h1>
+    <p class="subtitle">₹{{ fare }} per seat · 10 rows × 4 seats = 40 seats</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <!-- ===== Seat Map ===== -->
+    <div class="card">
+        <h2>Seat Map</h2>
+        <div class="seat-map-container">
+            <div class="seat-grid">
+                <div class="grid-header">
+                    {% for s in seats_per_row %}
+                        <span>{{ s }}</span>
+                        {% if loop.index == 2 %}<span class="aisle-gap"></span>{% endif %}
+                    {% endfor %}
+                </div>
+                {% for r in range(1, rows + 1) %}
+                <div class="seat-row">
+                    <div class="row-num">{{ r }}</div>
+                    {% for s in seats_per_row %}
+                        {% set seat_no = r ~ s %}
+                        {% if seats[seat_no] %}
+                            <div class="seat booked"
+                                 title="Booked by {{ seats[seat_no].passenger }}">{{ seat_no }}</div>
+                        {% else %}
+                            <div class="seat available"
+                                 onclick="selectSeat('{{ seat_no }}')"
+                                 title="Available">{{ seat_no }}</div>
+                        {% endif %}
+                        {% if loop.index == 2 %}<div class="aisle-gap"></div>{% endif %}
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-box" style="background:#4CAF50;"></div>
+                <span>Available (click to select)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-box" style="background:#f44336;"></div>
+                <span>Booked</span>
+            </div>
+            <div class="legend-item"><span>🪟 Window: A, D</span></div>
+            <div class="legend-item"><span>🚶 Aisle: B, C</span></div>
+        </div>
+    </div>
+
+    <!-- ===== Booking Form ===== -->
+    <div class="card">
+        <h2>Book a Seat</h2>
+        <form method="POST" action="/book">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Selected Seat</label>
+                    <input type="text" name="seat" id="seat-input"
+                           placeholder="Click a green seat" readonly required>
+                </div>
+                <div class="form-group">
+                    <label>Passenger Name</label>
+                    <input type="text" name="name" placeholder="e.g. John Doe" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Number (10 digits)</label>
+                    <input type="text" name="phone" placeholder="9876543210"
+                           pattern="[0-9]{10}" maxlength="10" required>
+                </div>
+            </div>
+            <button type="submit">✅ Confirm Booking</button>
+        </form>
+    </div>
+
+    <!-- ===== Bookings List ===== -->
+    <div class="card">
+        <h2>All Bookings ({{ bookings|length }})</h2>
+        {% if bookings %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Booking ID</th>
+                    <th>Seat</th>
+                    <th>Type</th>
+                    <th>Passenger</th>
+                    <th>Phone</th>
+                    <th>Fare</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bid, b in bookings.items() %}
+                <tr>
+                    <td><strong>{{ bid }}</strong></td>
+                    <td>{{ b.seat }}</td>
+                    <td>{{ b.type }}</td>
+                    <td>{{ b.passenger }}</td>
+                    <td>{{ b.phone }}</td>
+                    <td>₹{{ '%.2f'|format(b.fare) }}</td>
+                    <td>
+                        <form method="POST" action="/cancel"
+                              style="display:inline;"
+                              onsubmit="return confirm('Cancel booking {{ bid }}?');">
+                            <input type="hidden" name="booking_id" value="{{ bid }}">
+                            <button type="submit" class="cancel-btn">Cancel</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <div class="stats">
+            <span>Total Bookings: <strong>{{ bookings|length }}</strong></span>
+            <span>Available Seats: <strong>{{ available_count }}/{{ seats|length }}</strong></span>
+        </div>
+        {% else %}
+        <div class="empty-state">No bookings yet. Click an available seat above to book!</div>
+        {% endif %}
+    </div>
+
+    <script>
+        function selectSeat(seatNo) {
+            const input = document.getElementById('seat-input');
+            input.value = seatNo;
+            input.style.background = '#e3f2fd';
+            document.querySelector('input[name="name"]').focus();
+        }
+    </script>
+</body>
+</html>
