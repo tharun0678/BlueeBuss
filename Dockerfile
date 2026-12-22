@@ -1,6 +1,6 @@
 FROM python
 workdir /app/bus
-copy requrements.txt .
-run pip install -r requrements.txt 
+copy requirements.txt .
+run pip install -r requirements.txt 
 copy . . 
 cmd ["python","app.py"]
