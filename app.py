@@ -93,4 +93,6 @@ def health():
     """Simple health endpoint (nice for Docker healthchecks)."""
     return {"status": "ok"}, 200
 
-
+if __name__ == "__main__":
+    # 0.0.0.0 so the port is reachable from outside the container
+    app.run(host="0.0.0.0", port=5000, debug=False)
